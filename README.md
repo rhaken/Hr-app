@@ -102,7 +102,6 @@ npm run lint
 npm run build
 ```
 
-Backend juga menyediakan `npm run lint:fix` dan `npm run start:prod`. Tidak ada test tambahan dari refactor ini; pengujian fungsional dilakukan manual.
 
 ## URL dan endpoint
 
@@ -166,32 +165,3 @@ Daftar employee/attendance menggunakan `{ "data": [], "meta": { "total": 0, "pag
 - Untuk HTTPS production, set `COOKIE_SECURE=true`. Konfigurasi cookie ini mengharuskan frontend dan API berada pada **site yang sama**, misalnya subdomain pada domain yang sama. URL frontend Vite adalah konfigurasi **build-time**; rebuild frontend setelah mengubah `VITE_*`.
 
 Pembuatan/perubahan password menggunakan panggilan sinkron employee → auth dengan timeout. Jika auth gagal, transaksi profil employee dibatalkan. Ini bukan transaksi terdistribusi: putus jaringan tepat setelah auth berhasil atau kegagalan commit employee dapat memerlukan rekonsiliasi akun. ID employee menjadi kunci akun auth; retry pembuatan kredensial seed tidak mereset password yang sudah ada.
-
-## Migrasi dari project lama
-
-**Untuk database berisi data lama, pindahkan password sebelum menjalankan migration employee baru.** Migration `20261208010000_remove_credentials` menghapus kolom `employees.password_hash`. Jangan menyalakan employee-service baru terhadap database lama sebelum langkah di bawah selesai.
-
-1. Backup database employee/attendance dan storage MinIO. Hentikan aplikasi lama selama migrasi agar password tidak berubah di tengah proses.
-2. Siapkan database `auth_db` dan konfigurasi `.env` auth-service. Dari folder auth-service jalankan `npm ci`, `npm run db:generate`, lalu `npm run db:migrate`.
-3. Dari folder auth-service jalankan importer berikut (PowerShell). `DATABASE_URL` pada `.env` mengarah ke **auth_db**, sedangkan URL legacy mengarah ke database employee lama:
-
-```powershell
-$env:LEGACY_EMPLOYEE_DATABASE_URL = 'mysql://root:rootpassword@localhost:3306/employee_db'
-node scripts/import-legacy-accounts.cjs
-```
-
-Importer menyalin hash bcrypt tanpa mengetahui password plaintext, berjalan dalam transaksi auth, dan tidak menimpa kredensial auth yang sudah ada. Pastikan perintah selesai sukses dan jumlah akun sesuai data sumber. Jika gagal, jangan lanjutkan penghapusan kolom password.
-
-4. Arahkan `.env` employee-service ke database employee yang sama, jalankan `npm run db:generate` dan `npm run db:migrate`. Setelah import berhasil, kolom password boleh dihapus oleh migration tersebut.
-5. Jalankan service baru dengan secret yang sama, sesuaikan URL frontend, dan login ulang. JWT dari versi sebelumnya tidak kompatibel dengan issuer/audience baru.
-
-Jika beralih ke database/container baru pada Compose, restore backup employee/attendance **beserta riwayat `_prisma_migrations`** ke database baru sebelum langkah migrasi terkait. Import akun memakai ID employee lama agar relasi absensi tetap sesuai. Storage MinIO lama juga perlu dipindahkan bila memakai volume baru; Compose tidak memindahkan data otomatis. File `mysql/init.sql` adalah inisialisasi stack lama dan tidak dipakai Compose baru.
-
-## Kendala umum
-
-- **Port sudah dipakai:** ubah `*_PORT` di `.env`; sesuaikan `VITE_*` dan `CORS_ORIGINS` bila port API/frontend berubah, lalu rebuild frontend.
-- **401 setelah pindah service:** login ulang; pastikan `JWT_SECRET` sama di semua backend.
-- **Refresh tidak mengirim cookie:** cek origin, hostname, pengaturan `COOKIE_SECURE`, dan akses API menggunakan `credentials: include`.
-- **503 saat login/create employee:** cek auth/employee sehat dan `INTERNAL_API_KEY` konsisten.
-- **Migration gagal:** lihat log service dan pastikan database serta urutan migrasi legacy benar.
-- **Compose include tidak dikenal:** upgrade Compose ke versi 2.20+.
