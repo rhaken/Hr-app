@@ -1,0 +1,45 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+}
+
+enum AttendanceType {
+  CHECK_IN
+  CHECK_OUT
+  WFH_LOG
+}
+
+model WfhAttendance {
+  id                     String            @id @default(uuid()) @db.Char(36)
+  employeeId             String            @map("employee_id") @db.Char(36)
+  employeeNameSnapshot   String            @map("employee_name_snapshot") @db.VarChar(120)
+  departmentSnapshot     String?           @map("department_snapshot") @db.VarChar(100)
+  attendanceDate         DateTime          @map("attendance_date") @db.Date
+  recordedAt             DateTime          @default(now()) @map("recorded_at") @db.DateTime(3)
+  attendanceType         AttendanceType    @default(WFH_LOG) @map("attendance_type")
+  notes                  String?           @db.Text
+  createdAt              DateTime          @default(now()) @map("created_at") @db.Timestamp(0)
+  photos                 AttendancePhoto[]
+
+  @@index([employeeId], name: "idx_wfh_employee_id")
+  @@index([employeeId, attendanceDate], name: "idx_wfh_emp_date")
+  @@index([attendanceDate], name: "idx_wfh_attendance_date")
+  @@map("wfh_attendances")
+}
+
+model AttendancePhoto {
+  id           String        @id @default(uuid()) @db.Char(36)
+  attendanceId String        @map("attendance_id") @db.Char(36)
+  filePath     String        @map("file_path") @db.VarChar(500)
+  fileUrl      String        @map("file_url") @db.VarChar(500)
+  mimeType     String        @map("mime_type") @db.VarChar(64)
+  fileSize     Int           @map("file_size_bytes") @db.UnsignedInt
+  uploadedAt   DateTime      @default(now()) @map("uploaded_at") @db.Timestamp(0)
+  attendance   WfhAttendance @relation(fields: [attendanceId], references: [id], onDelete: Cascade)
+
+  @@index([attendanceId], name: "idx_photos_attendance_id")
+  @@map("attendance_photos")
+}

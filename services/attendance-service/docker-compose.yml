@@ -1,0 +1,76 @@
+name: dexa-wfh
+services:
+  attendance-db:
+    image: mysql:8.0
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-rootpassword}
+      MYSQL_DATABASE: attendance_db
+    ports:
+      - "${ATTENDANCE_DB_PORT:-3308}:3306"
+    volumes:
+      - attendance_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -uroot -p$$MYSQL_ROOT_PASSWORD"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+  attendance-service:
+    build: .
+    restart: unless-stopped
+    environment:
+      PORT: 3002
+      DATABASE_URL: mysql://root:${MYSQL_ROOT_PASSWORD:-rootpassword}@attendance-db:3306/attendance_db
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:?Set INTERNAL_API_KEY in .env}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173}
+      MINIO_ENDPOINT: minio
+      MINIO_PORT: 9000
+      MINIO_ACCESS_KEY: ${MINIO_ROOT_USER:-minioadmin}
+      MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-minioadmin123}
+      MINIO_BUCKET: wfh-attendance-photos
+      APP_URL: http://localhost:${ATTENDANCE_PORT:-3002}
+    ports:
+      - "${ATTENDANCE_PORT:-3002}:3002"
+    depends_on:
+      attendance-db:
+        condition: service_healthy
+      minio-ready:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3002/api-json').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+  minio:
+    image: cgr.dev/chainguard/minio:latest
+    restart: unless-stopped
+    command: server /data --console-address :9001
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minioadmin123}
+    ports:
+      - "${MINIO_PORT:-9000}:9000"
+      - "${MINIO_CONSOLE_PORT:-9001}:9001"
+    volumes:
+      - minio_data:/data
+    depends_on:
+      minio-init-perms:
+        condition: service_completed_successfully
+  minio-init-perms:
+    image: busybox:1.37
+    command: ["sh", "-c", "mkdir -p /data && chown -R 65532:65532 /data"]
+    volumes:
+      - minio_data:/data
+    restart: "no"
+  minio-ready:
+    image: busybox:1.37
+    depends_on:
+      minio:
+        condition: service_started
+    command: ["sh", "-c", "for i in $$(seq 1 60); do wget -q -O /dev/null http://minio:9000/minio/health/live && exit 0; sleep 2; done; exit 1"]
+    restart: "no"
+volumes:
+  attendance_data:
+  minio_data:

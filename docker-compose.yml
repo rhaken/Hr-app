@@ -1,0 +1,6 @@
+name: dexa-wfh
+include:
+  - services/auth-service/docker-compose.yml
+  - services/employee-service/docker-compose.yml
+  - services/attendance-service/docker-compose.yml
+  - frontend/docker-compose.yml

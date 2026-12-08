@@ -1,0 +1,17 @@
+name: dexa-wfh
+services:
+  frontend:
+    build:
+      context: .
+      args:
+        VITE_AUTH_API_URL: ${VITE_AUTH_API_URL:-http://localhost:3003}
+        VITE_EMPLOYEE_API_URL: ${VITE_EMPLOYEE_API_URL:-http://localhost:3001}
+        VITE_ATTENDANCE_API_URL: ${VITE_ATTENDANCE_API_URL:-http://localhost:3002}
+    restart: unless-stopped
+    ports:
+      - "${FRONTEND_PORT:-5173}:80"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://localhost/"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
